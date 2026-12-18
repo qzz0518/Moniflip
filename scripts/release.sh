@@ -135,8 +135,8 @@ UPDATE_KEY="$(security find-generic-password -s "$KEY_SERVICE" -w 2>/dev/null)" 
 MAC_DIR="$OUT/darwin-arm64"
 WIN_DIR="$OUT/windows-amd64"
 APP="$MAC_DIR/$NAME.app"
-DMG="$MAC_DIR/$NAME $VERSION arm64.dmg"
-SETUP="$WIN_DIR/$NAME Setup $VERSION amd64.exe"
+DMG="$MAC_DIR/moniflip-$VERSION-arm64.dmg"
+SETUP="$WIN_DIR/moniflip-setup-$VERSION-amd64.exe"
 rm -rf "$MAC_DIR" "$WIN_DIR"
 
 # mygo signs with IDENTITY (-sign, hardened runtime), makes and notarizes

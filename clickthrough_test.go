@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -110,9 +111,11 @@ func clickThrough(t *testing.T, wired bool) {
 	w.click("返回")
 	w.page(0)
 
-	// ── 设置页（拉高，免得目标滚在视口外） ──
+	// ── 设置页（拉高并等翻页过渡结束，免得目标仍被旧高度裁切） ──
 	tt.SetSize(width, 1200)
 	w.click("设置")
+	tt.Advance(toSettings.Duration + 50*time.Millisecond)
+	tt.Frame()
 	w.page(1)
 
 	// 接线：选 G3223Q 上 Mac 的口。

@@ -27,7 +27,7 @@ go tool mygo build -platform darwin/arm64,windows/amd64 -sign - -skip-dmg -skip-
 - `build/darwin-arm64/Moniflip.app` runs on the Mac that built it.
 - `build/windows-amd64/` holds `Moniflip.exe` and, if NSIS is installed
   (`brew install makensis` on macOS), the installer
-  `Moniflip Setup <version> amd64.exe`.
+  `moniflip-setup-<version>-amd64.exe`.
 
 This build is the same app as an installed Moniflip: it shares its
 settings, Apple Home pairing and single-instance lock, and offers updates

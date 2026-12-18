@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.4
+
+### 中文
+
+- 将 MyGo 升级至 v0.11.1（Go 工具链要求同步至 1.27.3），获取最新的跨平台与原生界面修复。
+- 发布脚本与贡献文档适配 MyGo v0.11 的安装包命名（`moniflip-<version>-arm64.dmg` 与 `moniflip-setup-<version>-amd64.exe`）。
+
+### English
+
+- Upgraded MyGo to v0.11.1 (Go 1.27.3 toolchain), picking up the latest cross-platform and native UI fixes.
+- Updated the release script and contributing guide to match MyGo v0.11's installer filenames (`moniflip-<version>-arm64.dmg` and `moniflip-setup-<version>-amd64.exe`).
+
 ## 0.1.3
 
 ### 中文
