@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.6
+
+### 中文
+
+- 修复：在 macOS 上，界面语言选“跟随系统”时，中文系统也显示英文（0.1.4 起）（感谢 @viewhang）。
+
+### English
+
+- Fixed: on macOS, with App Language set to System, Moniflip showed English on a Chinese system (since 0.1.4) (thanks @viewhang).
+
 ## 0.1.5
 
 ### 中文
