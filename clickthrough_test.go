@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -20,6 +19,7 @@ func wire(p *panel) *[]string {
 	p.Refresh = func() { rec("Refresh") }
 	p.Remove = func(row int) { rec("Remove(%d)", row) }
 	p.Changed = func() { rec("Changed") }
+	p.ReadInput = func(row, to int) { rec("ReadInput(%d,%d)", row, to) }
 	p.SetLogin = func(on bool) { rec("SetLogin(%v)", on) }
 	p.SetHotkey = func(to int, acc string) { rec("SetHotkey(%d,%q)", to, acc) }
 	p.SetHomeKit = func(on bool) { rec("SetHomeKit(%v)", on) }
@@ -59,13 +59,6 @@ func (w *walker) expect(want string) {
 	}
 }
 
-func (w *walker) page(want int) {
-	w.t.Helper()
-	if w.p.Page != want {
-		w.t.Fatalf("page %d, want %d", w.p.Page, want)
-	}
-}
-
 func clickThrough(t *testing.T, wired bool) {
 	p := sample()
 	w := &walker{t: t, p: p}
@@ -102,21 +95,19 @@ func clickThrough(t *testing.T, wired bool) {
 	w.expect("Remove(1)")
 	p.Rows[1].Online = true
 
-	// 没设接口时，“设置接口”直达设置页。
+	// 没设接口时，“设置接口”直达接线页。
 	p.Rows[0].Ports[1] = ""
 	tt.Frame()
 	w.click("设置接口")
-	w.page(1)
+	if got := p.settingsNav().Path(); got != pageInputs {
+		t.Fatalf("set inputs opened %q", got)
+	}
 	p.Rows[0].Ports[1] = "HDMI 1"
-	w.click("返回")
-	w.page(0)
-
-	// ── 设置页（拉高并等翻页过渡结束，免得目标仍被旧高度裁切） ──
-	tt.SetSize(width, 1200)
-	w.click("设置")
-	tt.Advance(toSettings.Duration + 50*time.Millisecond)
 	tt.Frame()
-	w.page(1)
+
+	// ── 设置窗口 ──
+	st := settingsTester(p, pageInputs, false)
+	w.tt = st
 
 	// 接线：选 G3223Q 上 Mac 的口。
 	w.click("DELL G3223Q 上 Mac 的接口")
@@ -126,25 +117,30 @@ func clickThrough(t *testing.T, wired bool) {
 	}
 	w.expect("Changed")
 
+	// 读显示器此刻的输入，记作 PC 的口。
+	w.click("把 DELL G3223Q 此刻的输入记作 PC 的接口")
+	w.expect("ReadInput(0,1)")
+
 	// 改名：点 PC 那一行，全选，输入，回车。
-	r, ok := tt.Find("电脑名")
+	open(t, st, "电脑")
+	r, ok := st.Find("电脑名")
 	if !ok {
 		t.Fatal("no name input")
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2+39)
-	tt.Frame()
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Type("Win")
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	st.ClickAt(r.X+r.W/2, r.Y+r.H/2+45)
+	st.Frame()
+	st.Key(ui.Cmd, ui.KeyA)
+	st.Type("Win")
+	st.Key(0, ui.KeyEnter)
+	st.Frame()
 	if p.Computers[1] != "Win" {
 		t.Fatalf("computers %q", p.Computers)
 	}
 	w.expect(`RenameComputer(1,"Win")`)
 
 	// 悬停出现“设为本机”。
-	tt.Move(r.X+r.W/2, r.Y+r.H/2+39)
-	tt.Frame()
+	st.Move(r.X+r.W/2, r.Y+r.H/2+45)
+	st.Frame()
 	w.click("设为本机")
 	if p.Self != 1 {
 		t.Fatalf("self %d", p.Self)
@@ -156,22 +152,23 @@ func clickThrough(t *testing.T, wired bool) {
 	w.click("添加电脑")
 	w.expect("AddComputer")
 	p.Computers = append(p.Computers, "NAS")
-	tt.Frame()
+	st.Frame()
 	w.click("移除 NAS")
 	w.expect("RemoveComputer(2)")
-	if tt.HasText("移除 Mac") {
+	if st.HasText("移除 Mac") {
 		t.Fatal("self must not be removable")
 	}
 	p.Computers = p.Computers[:2]
-	tt.Frame()
+	st.Frame()
 
 	// 快捷键：录一组，再清掉。
+	open(t, st, "快捷键")
 	w.click("点击录制")
-	if !tt.HasText("按下快捷键…") {
-		t.Fatalf("not recording: %q", tt.Texts())
+	if !st.HasText("按下快捷键…") {
+		t.Fatalf("not recording: %q", st.Texts())
 	}
-	tt.Key(ui.Ctrl|ui.Alt|ui.Super, ui.KeyM)
-	tt.Frame()
+	st.Key(ui.Ctrl|ui.Alt|ui.Super, ui.KeyM)
+	st.Frame()
 	w.expect(`SetHotkey(0,"Ctrl+Alt+Cmd+M")`)
 	if p.Hotkeys[0] != "Ctrl+Alt+Cmd+M" {
 		t.Fatalf("hotkeys %q", p.Hotkeys)
@@ -183,31 +180,34 @@ func clickThrough(t *testing.T, wired bool) {
 	}
 
 	// Apple 家庭：打开后露出配对码。
+	open(t, st, "Apple 家庭")
 	w.click("加入 Apple 家庭")
 	w.expect("SetHomeKit(true)")
-	if !p.HomeKit || !tt.HasText(p.HomeKitCode) {
-		t.Fatalf("pairing code not shown: %q", tt.Texts())
+	if !p.HomeKit || !st.HasText(p.HomeKitCode) {
+		t.Fatalf("pairing code not shown: %q", st.Texts())
 	}
 
-	// 通用。
-	w.click("开机时启动")
-	w.expect("SetLogin(true)")
-	w.click("检查更新")
-	w.expect("CheckUpdate")
+	// 关于。
+	open(t, st, "关于")
 	w.click("X @zerah_eth")
 	w.expect("Open(https://x.com/zerah_eth)")
 	w.click("GitHub")
 	w.expect("Open(https://github.com/qzz0518/Moniflip)")
+
+	// 通用。
+	open(t, st, "通用")
+	w.click("开机时启动")
+	w.expect("SetLogin(true)")
+	w.click("检查更新")
+	w.expect("CheckUpdate")
 	w.click("复制诊断信息")
 	w.expect("CopyDiagnostics")
-	if wired && !tt.HasText("已复制") {
+	if wired && !st.HasText("已复制") {
 		t.Fatal("copy should confirm")
 	}
-	w.click("退出 Moniflip")
+	w.click("退出")
 	w.expect("Quit")
-
-	w.click("返回")
-	w.page(0)
+	w.tt = tt
 
 	// ── 没有显示器：说明卡片里的“重新检测” ──
 	p.Rows = nil

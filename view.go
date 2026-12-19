@@ -59,32 +59,7 @@ func colors(t *ui.Theme) palette {
 
 func (p *panel) view(c *ui.Context) {
 	k := colors(c.Theme())
-	ui.Column(c).Fill().Background(k.bg).TextColor(k.text).FontSize(13).Children(func() {
-		if p.Page == 1 {
-			p.settings(c.Key("settings"), k)
-			return
-		}
-		p.home(c.Key("home"), k)
-	})
-}
-
-// openSettings 打开设置：真实程序里是独立窗口，测试和设计稿里翻到面板内的设置页。
-func (p *panel) openSettings() {
-	if p.OpenSettings != nil {
-		p.OpenSettings()
-		return
-	}
-	p.Page = 1
-}
-
-// 翻页：设置页从右边轻轻滑进来，主页从左边回来；离开的一页只淡出。
-var (
-	toSettings = ui.ElementTransition{Enter: &ui.Motion{X: 16}, Exit: &ui.Motion{}, Duration: 180 * time.Millisecond}
-	toHome     = ui.ElementTransition{Enter: &ui.Motion{X: -16}, Exit: &ui.Motion{}, Duration: 180 * time.Millisecond}
-)
-
-func (p *panel) home(c *ui.Context, k palette) {
-	ui.Column(c).Grow(1).Padding(10, pad, 0, pad).Transition(toHome).Children(func() {
+	ui.Column(c).Fill().Padding(10, pad, 0, pad).Background(k.bg).TextColor(k.text).FontSize(13).Children(func() {
 		p.header(c, k)
 		if len(p.Rows) == 0 && !p.Loading {
 			// 没有显示器可切：不放主按钮，说明卡片占满，有结果时才留状态行。
@@ -118,7 +93,7 @@ func (p *panel) header(c *ui.Context, k palette) {
 		})
 		g := iconButton(c.Key("settings"), k).Label(tr("设置", "Settings")).Tooltip(tr("设置", "Settings"))
 		g.Children(func() { ui.Icon(c, iconGear).FontSize(15) })
-		g.OnClick(func() { p.openSettings() })
+		g.OnClick(func() { p.openSettings("") })
 	})
 }
 
@@ -161,9 +136,9 @@ func (p *panel) empty(c *ui.Context, k palette) {
 		// 两台淡色显示器，底座落在同一条线上。
 		ui.Row(c).AlignItems(ui.End).Gap(4).Margin(0, 0, 10, 0).Children(func() {
 			for _, portrait := range []bool{false, true} {
-				w, h := monitorSize(portrait)
+				w, h := monitorSize(portrait, 0)
 				ui.Box(c).Size(w+6, h+standH).Draw(func(pt *ui.Painter, r ui.Rect) {
-					drawMonitor(pt, r, k, portrait, glyphGhost)
+					drawMonitor(pt, r, k, portrait, 0, 1, nil, glyphGhost)
 				})
 			}
 		})
@@ -192,7 +167,7 @@ func (p *panel) screen(c *ui.Context, k palette, i int) {
 	// 按序号作键：接两台同型号显示器也不会撞键。
 	card(c.Key(i), k).Children(func() {
 		ui.Box(c).Size(44, 48).Draw(func(pt *ui.Painter, r ui.Rect) {
-			drawMonitor(pt, r, k, row.Portrait, p.glyph(row))
+			drawMonitor(pt, r, k, row.Portrait, row.Aspect, 1, nil, p.glyph(row))
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 			ui.Row(c).Gap(6).Children(func() {
@@ -305,7 +280,7 @@ func (p *panel) hint(c *ui.Context, k palette, row *monitorRow) {
 				b.Background(k.warn.Alpha(0.12))
 			}
 			b.Children(func() { ui.Text(c, tr("设置接口", "Set Inputs")).FontSize(11.5).FontWeight(500) })
-			b.OnClick(func() { p.openSettings() })
+			b.OnClick(func() { p.openSettings(pageInputs) })
 			return
 		}
 	}
@@ -328,22 +303,30 @@ const (
 
 const standH = 6 // 屏幕下方露出的支架与底座
 
-// monitorSize 是屏幕的大小：横屏 16:9，竖屏 9:16。
-func monitorSize(portrait bool) (w, h float32) {
-	if portrait {
-		return 18, 32
+// monitorSize 是屏幕图形的大小，按面板的宽高比（长边比短边，0 当 16:9）：横屏高约 21.5，
+// 宽在 34 到 44 之间，带鱼屏宽到顶后再宽就变矮；竖屏高 32。
+func monitorSize(portrait bool, aspect float32) (w, h float32) {
+	if aspect < 1.1 {
+		aspect = 16.0 / 9
 	}
-	return 38, 21.5
+	if portrait {
+		return max(32/aspect, 12), 32
+	}
+	w = min(max(21.5*aspect, 34), 44)
+	return w, w / aspect
 }
 
-// drawMonitor 画一台显示器：真实比例的屏幕、细边框、支架，右上角是状态点。
+// drawMonitor 画一台显示器：真实比例的屏幕、细边框、支架，右上角是状态点。按 scale 放大画（面板里是 1）；
+// 画得够大时（设置的接线页）传入品牌 b，屏幕上亮着它的标志，像显示器开机时那样。
 // 整台（屏幕加支架）在 r 里居中，横屏不会显得偏低。
-func drawMonitor(pt *ui.Painter, r ui.Rect, k palette, portrait bool, s glyphState) {
-	w, h := monitorSize(portrait)
-	cx, top := r.X+r.W/2, r.Y+(r.H-h-standH)/2
-	base := top + h + 4
+func drawMonitor(pt *ui.Painter, r ui.Rect, k palette, portrait bool, aspect, scale float32, b *brand, s glyphState) {
+	w, h := monitorSize(portrait, aspect)
+	w, h = w*scale, h*scale
+	bezel := 1.5 + 0.5*(scale-1) // 放大时边框只略微变粗，看着还是窄边框
+	cx, top := r.X+r.W/2, r.Y+(r.H-h-standH*scale)/2
+	base := top + h + 4*scale
 	scr := ui.Rect{X: cx - w/2, Y: top, W: w, H: h}
-	in := ui.Rect{X: scr.X + 1.5, Y: scr.Y + 1.5, W: w - 3, H: h - 3}
+	in := ui.Rect{X: scr.X + bezel, Y: scr.Y + bezel, W: w - 2*bezel, H: h - 2*bezel}
 	ink := k.bezel
 	switch s {
 	case glyphOff:
@@ -351,33 +334,47 @@ func drawMonitor(pt *ui.Painter, r ui.Rect, k palette, portrait bool, s glyphSta
 	case glyphGhost:
 		ink = k.faint.Alpha(0.6)
 	}
-	pt.Fill(ui.Rect{X: cx - 1.5, Y: scr.Y + h - 1, W: 3, H: 5}, ink, 0)
-	pt.Fill(ui.Rect{X: cx - 7, Y: base, W: 14, H: 2}, ink, 1)
-	pt.Fill(scr, ink, 3.5)
+	pt.Fill(ui.Rect{X: cx - 1.5*scale, Y: scr.Y + h - 1, W: 3 * scale, H: 4*scale + 1}, ink, 0)
+	pt.Fill(ui.Rect{X: cx - 7*scale, Y: base, W: 14 * scale, H: 2 * scale}, ink, scale)
+	pt.Fill(scr, ink, 3.5*scale)
+	// 品牌标志的颜色：亮屏上是白的，灰屏上压暗，空屏和离线时淡淡的
+	white := ui.RGB(255, 255, 255)
+	mark := k.muted
 	switch s {
 	case glyphOn:
-		pt.FillGradient(in, ui.LinearGradient{From: k.screen[0], To: k.screen[1], Angle: 160, Oklab: true}, 2)
+		pt.FillGradient(in, ui.LinearGradient{From: k.screen[0], To: k.screen[1], Angle: 160, Oklab: true}, 2*scale)
+		mark = white.Alpha(0.92)
 	case glyphAway:
-		pt.FillGradient(in, ui.LinearGradient{From: k.away[0], To: k.away[1], Angle: 160, Oklab: true}, 2)
+		pt.FillGradient(in, ui.LinearGradient{From: k.away[0], To: k.away[1], Angle: 160, Oklab: true}, 2*scale)
+		mark = k.text.Alpha(0.42)
+		if k.dark {
+			mark = white.Alpha(0.7)
+		}
 	case glyphBusy:
 		pt.AnimationFrame()
 		t := float64(pt.Now().UnixMilli()%1400) / 1400
 		lit := float32(0.5 + 0.5*math.Cos(2*math.Pi*t))
-		pt.Fill(in, k.bezel, 2)
-		pt.FillGradient(in, ui.LinearGradient{From: k.screen[0].Alpha(lit), To: k.screen[1].Alpha(lit), Angle: 160, Oklab: true}, 2)
+		pt.Fill(in, k.bezel, 2*scale)
+		pt.FillGradient(in, ui.LinearGradient{From: k.screen[0].Alpha(lit), To: k.screen[1].Alpha(lit), Angle: 160, Oklab: true}, 2*scale)
+		mark = white.Alpha(0.35 + 0.55*lit)
+	case glyphOff:
+		pt.Fill(in, k.card, 2*scale)
+		mark = k.faint
 	default:
-		pt.Fill(in, k.card, 2)
+		pt.Fill(in, k.card, 2*scale)
 	}
 	if s == glyphGhost {
 		return
 	}
+	drawBrand(pt, in, b, mark)
 	dot := k.ok
 	if s == glyphOff {
 		dot = k.faint
 	}
-	dx, dy := scr.X+w-1, scr.Y+1
-	pt.Fill(ui.Rect{X: dx - 5, Y: dy - 5, W: 10, H: 10}, k.card, 5)
-	pt.Fill(ui.Rect{X: dx - 3.5, Y: dy - 3.5, W: 7, H: 7}, dot, 3.5)
+	d := min(scale, 1.4) // 状态点放大得少一些
+	dx, dy := scr.X+w-d, scr.Y+d
+	pt.Fill(ui.Rect{X: dx - 5*d, Y: dy - 5*d, W: 10 * d, H: 10 * d}, k.card, 5*d)
+	pt.Fill(ui.Rect{X: dx - 3.5*d, Y: dy - 3.5*d, W: 7 * d, H: 7 * d}, dot, 3.5*d)
 }
 
 func skeleton(c *ui.Context, k palette, portrait bool) {
@@ -386,7 +383,7 @@ func skeleton(c *ui.Context, k palette, portrait bool) {
 	bar := k.text.Alpha(0.07)
 	e.Children(func() {
 		ui.Box(c).Size(44, 48).Opacity(pulse).Draw(func(pt *ui.Painter, r ui.Rect) {
-			drawMonitor(pt, r, k, portrait, glyphGhost)
+			drawMonitor(pt, r, k, portrait, 0, 1, nil, glyphGhost)
 		})
 		ui.Column(c).Grow(1).Gap(10).Opacity(pulse).Children(func() {
 			ui.Box(c).Size(104, 11).Radius(5.5).Background(bar)
@@ -581,19 +578,6 @@ func (p *panel) status(c *ui.Context, k palette) {
 func keycap(c *ui.Context, k palette, label string) ui.Element {
 	return ui.Text(c, label).FontSize(11.5).FontWeight(500).TextColor(k.text).
 		Padding(1, 6).Radius(5).Background(k.card).Border(1, k.line)
-}
-
-func miniSwitch(c *ui.Context, k palette, on bool) {
-	track := ui.Box(c).Size(26, 16).Radius(8)
-	x, bg := float32(0), k.track
-	if on {
-		x, bg = 10, k.accent
-	}
-	x = track.Animate("x", x, 160*time.Millisecond)
-	track.Background(bg).Children(func() {
-		ui.Box(c).Size(12, 12).Radius(6).Background(ui.RGB(255, 255, 255)).
-			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.2)).Absolute().Top(2).Left(2 + x)
-	})
 }
 
 func iconButton(c *ui.Context, k palette) ui.Element {

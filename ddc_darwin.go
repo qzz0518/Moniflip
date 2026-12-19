@@ -32,7 +32,7 @@ var (
 	cfDictionaryGetTypeID     func() uintptr
 	cfRelease                 func(v uintptr)
 
-	keyLocation, keyDisplayAttributes, keyProductAttributes, keyProductName, keyAlnumSerial, keySerial uintptr
+	keyLocation, keyDisplayAttributes, keyProductAttributes, keyProductName, keyAlnumSerial, keySerial, keyManufacturer, keyProductID uintptr
 )
 
 const (
@@ -80,11 +80,13 @@ func init() {
 	key := func(s string) uintptr { return cfStringCreateWithCString(0, s, cfUTF8) }
 	keyLocation, keyDisplayAttributes, keyProductAttributes = key("Location"), key("DisplayAttributes"), key("ProductAttributes")
 	keyProductName, keyAlnumSerial, keySerial = key("ProductName"), key("AlphanumericSerialNumber"), key("SerialNumber")
+	keyManufacturer, keyProductID = key("ManufacturerID"), key("ProductID")
 }
 
 type avDisplay struct {
-	id, name string
-	svc      uintptr
+	id, name, vendor string
+	product          uint16
+	svc              uintptr
 }
 
 // externalDisplays 返回外接显示器及其 IOAVService，用完要 release。
@@ -154,18 +156,26 @@ func productAttributes(e uint32) *avDisplay {
 	if d.name == "" {
 		return nil
 	}
+	d.vendor = cfString(cfDictionaryGetValue(prod, keyManufacturer))
+	d.product = uint16(cfInt(cfDictionaryGetValue(prod, keyProductID)))
 	serial := cfString(cfDictionaryGetValue(prod, keyAlnumSerial))
-	if n := cfDictionaryGetValue(prod, keySerial); serial == "" && n != 0 && cfGetTypeID(n) == cfNumberGetTypeID() {
-		var v int64
-		if cfNumberGetValue(n, cfNumberSInt64, &v) != 0 && v != 0 {
-			serial = fmt.Sprint(v)
-		}
+	if v := cfInt(cfDictionaryGetValue(prod, keySerial)); serial == "" && v != 0 {
+		serial = fmt.Sprint(v)
 	}
 	d.id = d.name
 	if serial != "" {
 		d.id += "#" + serial
 	}
 	return d
+}
+
+// cfInt 是 CFNumber 的值；不是数字时为 0。
+func cfInt(n uintptr) int64 {
+	var v int64
+	if n == 0 || cfGetTypeID(n) != cfNumberGetTypeID() || cfNumberGetValue(n, cfNumberSInt64, &v) == 0 {
+		return 0
+	}
+	return v
 }
 
 func cfString(v uintptr) string {
@@ -251,7 +261,7 @@ func detectDisplays(known map[string][]code) []display {
 	defer release(ds)
 	out := make([]display, 0, len(ds))
 	for _, d := range ds {
-		out = append(out, display{ID: d.id, Name: d.name})
+		out = append(out, display{ID: d.id, Name: d.name, Vendor: d.vendor, Product: d.product, Screen: d.name})
 	}
 	uniqueIDs(out)
 	for i, d := range ds {

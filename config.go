@@ -37,7 +37,10 @@ type monitor struct {
 	Enabled  bool            `json:"enabled"`         // 参与“全部切到 X”
 	Ports    map[string]code `json:"ports,omitempty"` // 电脑名 → 它接在这台显示器上的输入
 	Inputs   []code          `json:"inputs,omitempty"`
-	Portrait bool            `json:"portrait,omitempty"`
+	Portrait bool            `json:"portrait,omitempty"` // 竖着放；在线时按屏幕的方向更新
+	Aspect   float32         `json:"aspect,omitempty"`   // 面板的宽高比（长边比短边，如 1.78），画图形用；0 为未知
+	Vendor   string          `json:"vendor,omitempty"`   // EDID 厂商代码，离线时也认得出品牌
+	Product  uint16          `json:"product,omitempty"`  // EDID 产品代码
 }
 
 func defaultConfig() *config {
@@ -147,6 +150,22 @@ func (cfg *config) save() {
 		return
 	}
 	cfg.saved = b
+}
+
+// learnPort 把显示器 id 此刻的输入 got 记作电脑 name 接的口。got 已经记在别的电脑名下时不记，
+// 返回那台电脑：多半是还没在显示器上切过去就点了读取，记下来两台就接在同一个口上了。
+func (cfg *config) learnPort(id, name string, got code) (taken string) {
+	m := cfg.Monitors[id]
+	if m == nil || got == 0 || m.Ports[name] == got { // 已经是这个口：不用记，也不拦
+		return ""
+	}
+	for other, c := range m.Ports {
+		if other != name && c == got {
+			return other
+		}
+	}
+	m.Ports[name] = got
+	return ""
 }
 
 // adopt 返回显示器的设置，没有就新建：先认领同名的旧版条目，否则只预填本机接口（当前输入），默认参与切换。

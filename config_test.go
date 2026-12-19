@@ -112,3 +112,26 @@ func TestHomeKitAsMigration(t *testing.T) {
 		t.Errorf("new install: HomeKitAs %q", got)
 	}
 }
+
+// 读回的输入记作这台电脑的口；已经是别的电脑的口时不记，说出是哪台。
+func TestLearnPort(t *testing.T) {
+	cfg := defaultConfig()
+	cfg.Monitors["g"] = &monitor{Name: "DELL G3223Q", Ports: map[string]code{"Mac": 0x0F}}
+	if taken := cfg.learnPort("g", "PC", 0x0F); taken != "Mac" || cfg.Monitors["g"].Ports["PC"] != 0 {
+		t.Fatalf("taken %q, ports %v", taken, cfg.Monitors["g"].Ports)
+	}
+	if taken := cfg.learnPort("g", "PC", 0x90); taken != "" || cfg.Monitors["g"].Ports["PC"] != 0x90 {
+		t.Fatalf("taken %q, ports %v", taken, cfg.Monitors["g"].Ports)
+	}
+	if taken := cfg.learnPort("g", "Mac", 0x0F); taken != "" || cfg.Monitors["g"].Ports["Mac"] != 0x0F { // 读回自己的口：照记
+		t.Fatalf("taken %q, ports %v", taken, cfg.Monitors["g"].Ports)
+	}
+	// 两台被下拉框设成了同一个口：读回的正是这台记着的口时照常放过，不拿另一台来拦。
+	cfg.Monitors["g"].Ports["PC"] = 0x0F
+	if taken := cfg.learnPort("g", "PC", 0x0F); taken != "" {
+		t.Fatalf("already set: taken %q", taken)
+	}
+	if taken := cfg.learnPort("missing", "PC", 0x11); taken != "" {
+		t.Fatalf("missing monitor: taken %q", taken)
+	}
+}

@@ -110,7 +110,8 @@ var (
 // target 是 QueryDisplayConfig 里的一个显示器。
 type target struct {
 	name string // EDID 里的名称，如 "DELL G3223Q"
-	path string // monitorDevicePath，连接相关但稳定，用来区分同型号显示器
+	path string // monitorDevicePath，连接相关但稳定，用来区分同型号显示器；里面带着厂商代码和产品代码
+	gdi  string // GDI 设备名（\\.\DISPLAY1），即 mygo.Screen 里的 Label
 }
 
 // displayTargets 返回 GDI 设备名（\\.\DISPLAY1）→ 显示器。
@@ -152,15 +153,17 @@ func displayTargets() (map[string]target, error) {
 		case 6, 11, 13, 0x80000000: // LVDS、内嵌 DP、内嵌 UDI、INTERNAL：笔记本内屏，不走 DDC/CI
 			continue
 		}
-		out[syscall.UTF16ToString(src.gdiName[:])] = target{syscall.UTF16ToString(tgt.friendlyName[:]), syscall.UTF16ToString(tgt.devicePath[:])}
+		gdi := syscall.UTF16ToString(src.gdiName[:])
+		out[gdi] = target{syscall.UTF16ToString(tgt.friendlyName[:]), syscall.UTF16ToString(tgt.devicePath[:]), gdi}
 	}
 	return out, nil
 }
 
 type physical struct {
-	id, name string
-	handle   uintptr // 唯一的物理显示器句柄（复制模式不列出）
-	all      []physicalMonitor
+	id     string
+	t      target
+	handle uintptr // 唯一的物理显示器句柄（复制模式不列出）
+	all    []physicalMonitor
 }
 
 // EnumDisplayMonitors 回调的输入输出；回调只建一次（NewCallback 数量有上限），调用方持有 ddc 锁。
@@ -187,7 +190,7 @@ var (
 		}
 		h := fnv.New32a()
 		h.Write([]byte(t.path))
-		enumOut = append(enumOut, physical{id: fmt.Sprintf("%s#%08x", t.name, h.Sum32()), name: t.name, handle: pm[0].handle, all: pm})
+		enumOut = append(enumOut, physical{id: fmt.Sprintf("%s#%08x", t.name, h.Sum32()), t: t, handle: pm[0].handle, all: pm})
 		return 1
 	})
 )
@@ -233,7 +236,8 @@ func currentInput(h uintptr) code {
 func toDisplays(ps []physical) []display {
 	out := make([]display, len(ps))
 	for i, p := range ps {
-		out[i] = display{ID: p.id, Name: p.name}
+		vendor, product := pnpFromPath(p.t.path)
+		out[i] = display{ID: p.id, Name: p.t.name, Vendor: vendor, Product: product, Screen: p.t.gdi}
 	}
 	uniqueIDs(out)
 	return out

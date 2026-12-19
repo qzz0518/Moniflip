@@ -23,6 +23,7 @@ reproduced at the end of this file.
 | [go-diacritics](https://pkg.go.dev/gopkg.in/Regis24GmbH/go-diacritics.v2) | MIT | Copyright (c) 2019 Regis24GmbH |
 | [golang.org/x/crypto](https://pkg.go.dev/golang.org/x/crypto), [golang.org/x/net](https://pkg.go.dev/golang.org/x/net), [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause | Copyright 2009 The Go Authors |
 | [Lucide](https://lucide.dev) icons (interface icons) | ISC; the icons Lucide derives from [Feather](https://github.com/feathericons/feather) are MIT | Copyright (c) 2026 Lucide Icons and Contributors; Feather: Copyright (c) 2013-present Cole Bemis |
+| [Simple Icons](https://simpleicons.org) (monitor brand logos from 16.41.0: Dell, Alienware, Samsung, LG, ASUS, Acer, Lenovo, HP, Xiaomi, Huawei; the GitHub and X logos in Settings → About) | CC0-1.0 | Dedicated to the public domain by the Simple Icons contributors. The logos are trademarks of their owners and are shown only to identify the maker of a connected monitor or a linked service. |
 
 ## Acknowledgements
 

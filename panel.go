@@ -1,5 +1,7 @@
 package main
 
+import "github.com/egoist/mygo/ui"
+
 // Moniflip 面板的数据接口（v2）。真实程序把检测结果和设置填进来，view*.go 只负责画和回调。
 // 约定：所有回调在主线程调用，调用前判空；视图可以直接改带指针语义的字段（Enabled、Ports 等）。
 
@@ -14,6 +16,9 @@ type monitorRow struct {
 	Ports    []string // 与 Computers 一一对应：该电脑接在这台显示器的哪个口（"DP"、"HDMI 1"…；"" 未设置）
 	Options  []string // 这台显示器可选的接口名（来自 capabilities，可含用户自定义的 "0x31" 这类）
 	Busy     bool     // 正在切换这台
+	Vendor   string   // EDID 厂商代码，认品牌用；"" 时按名字认
+	Aspect   float32  // 面板的宽高比（长边比短边）；0 为未知，按 16:9 画
+	Reading  bool     // 正在读它此刻的输入（ReadInput）
 }
 
 type panel struct {
@@ -26,7 +31,7 @@ type panel struct {
 	Notice      string // 上次操作结果，如 "已切到 PC"；出错时为原因
 	NoticeError bool
 
-	Page int // 0 = 主页，1 = 设置页（视图可以直接改它来切页）
+	nav *ui.Router // 设置窗口的分页与前进后退的历史，见 settingsNav
 
 	// 设置
 	OpenAtLogin   bool
@@ -45,6 +50,7 @@ type panel struct {
 	Refresh         func()            // 重新检测
 	Remove          func(row int)     // 移除离线显示器的记录
 	Changed         func()            // 视图改了 Enabled/Ports/Computers 名称后调用，用于保存
+	ReadInput       func(row, to int) // 读第 row 台显示器此刻的输入，记作第 to 台电脑接的口
 	SetLogin        func(on bool)
 	SetLanguage     func(language string)    // 改界面语言（取值同 Language），立即生效
 	SetHotkey       func(to int, acc string) // acc 为 "" 表示清除
@@ -54,7 +60,7 @@ type panel struct {
 	AddComputer     func()
 	RemoveComputer  func(i int)
 	CheckUpdate     func()
-	OpenSettings    func()            // 打开独立的设置窗口；为 nil 时（测试、设计稿）在面板里翻到设置页
+	OpenSettings    func()            // 打开独立的设置窗口（要翻到的页已记在 nav 里）
 	CopyDiagnostics func(done func()) // 复制诊断信息到剪贴板（反馈兼容性问题用）
 	Open            func(url string)  // 用浏览器打开链接
 	Quit            func()

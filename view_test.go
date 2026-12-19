@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"testing"
@@ -40,12 +41,6 @@ func TestExtraStates(t *testing.T) {
 		defer func(old string) { lang = old }(lang)
 		lang = l
 	}
-	full := sample()
-	full.Page = 1
-	full.HomeKit, full.HomeKitPaired = true, true
-	extra(t, "settings-full-light", full, false, 1100, nil)
-	extra(t, "settings-full-dark", full, true, 1100, nil)
-
 	three := sample()
 	three.Computers = append(three.Computers, "NAS")
 	three.Hotkeys = append(three.Hotkeys, "")
@@ -54,8 +49,6 @@ func TestExtraStates(t *testing.T) {
 	three.Rows = append(three.Rows, monitorRow{ID: "x", Name: "LG 27UK850-W", Online: true, Enabled: false, Current: -1,
 		Ports: []string{"HDMI 1", "DP", "USB-C"}, Options: []string{"HDMI 1", "HDMI 2", "DP", "USB-C"}})
 	extra(t, "three-light", three, false, height, nil)
-	three.Page = 1
-	extra(t, "three-settings-dark", three, true, 1100, nil)
 
 	empty := sample()
 	empty.Rows = nil
@@ -80,18 +73,6 @@ func TestExtraStates(t *testing.T) {
 	none.Rows[1].Current = -1
 	none.Rows[0].Ports[1] = ""
 	extra(t, "unchecked-light", none, false, height, nil)
-
-	hover := sample()
-	hover.Page = 1
-	extra(t, "settings-hover-light", hover, false, height, func(tt *ui.Tester) {
-		if r, ok := tt.Find(tr("电脑名", "Computer name")); ok {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2+39)
-		}
-	})
-
-	rec := sample()
-	rec.Page = 1
-	extra(t, "recording-light", rec, false, 560, func(tt *ui.Tester) { tt.Click(tr("点击录制", "Record Shortcut")) })
 
 	// 名字很长、三台电脑：分段和底部按钮都要收得住，不能挤出卡片。
 	long := sample()
@@ -136,63 +117,21 @@ func TestEnglish(t *testing.T) {
 	home.Rows[1].Online = false
 	expect(extra(t, "en-home-light", home, false, height, nil), "Switch to PC", "Offline", "Remove DELL U2723QX", "Refresh", "Settings")
 
+	// 设置窗口：逐页检查。
 	set := sample()
-	set.Page = 1
 	set.HomeKit = true
-	tt := extra(t, "en-settings-light", set, false, height, nil)
-	expect(tt, "Settings", "Computers", "Add Computer", "This Computer")
-	tt.SetSize(width, 1200) // 下面几组滚在视口外，拉高一并检查
-	tt.Frame()
-	expect(tt, "Inputs", "Shortcuts", "Record Shortcut", "Add to Apple Home", "Show in Home as", "Switches", "TV", "Waiting to pair", "Language", "System", "English", "Open at Login", "Author", "X @zerah_eth", "GitHub", "Quit Moniflip")
-}
-
-// 语言分段：点哪段就把对应的取值交给 SetLanguage。
-func TestLanguagePicker(t *testing.T) {
-	p := sample()
-	p.Page = 1
-	got := "unset"
-	p.SetLanguage = func(l string) { got = l }
-	tt := ui.NewTester(p.view, width, 1200)
-	tt.Frame()
-	for _, c := range []struct{ seg, want string }{{"English", "en"}, {"简体中文", "zh"}, {"跟随系统", ""}} {
-		if err := tt.Click(c.seg); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		if got != c.want || p.Language != c.want {
-			t.Errorf("click %s: SetLanguage(%q), Language %q; want %q", c.seg, got, p.Language, c.want)
-		}
-	}
-}
-
-// Apple 家庭的样子：接了回调时只交给 SetHomeKitAs（已配对时要先确认），没接时视图自己改。
-func TestHomeKitAsPicker(t *testing.T) {
-	p := sample()
-	p.Page = 1
-	p.HomeKit = true
-	got := ""
-	p.SetHomeKitAs = func(as string) { got = as }
-	tt := ui.NewTester(p.view, width, 1200)
-	tt.Frame()
-	if !tt.HasText("每台电脑一个开关，可用于自动化和配件按钮") {
-		t.Fatalf("switch hint missing: %q", tt.Texts())
-	}
-	if err := tt.Click("电视"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if got != "tv" || p.HomeKitAs != "" {
-		t.Fatalf("SetHomeKitAs(%q), HomeKitAs %q", got, p.HomeKitAs)
-	}
-	p.SetHomeKitAs = nil
-	for _, c := range []struct{ seg, want, hint string }{{"电视", "tv", "一台电视，输入源就是各台电脑"}, {"开关", "switch", "每台电脑一个开关，可用于自动化和配件按钮"}} {
-		if err := tt.Click(c.seg); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-		if p.HomeKitAs != c.want || !tt.HasText(c.hint) {
-			t.Errorf("click %s: HomeKitAs %q, texts %q", c.seg, p.HomeKitAs, tt.Texts())
-		}
+	for _, c := range []struct {
+		page string
+		want []string
+	}{
+		{pageGeneral, []string{"General", "Moniflip Settings", "Back", "Forward", "Check for Updates", "Open at Login", "App Language", "System", "English", "Diagnostics", "Copy Diagnostics", "Quit Moniflip"}},
+		{pageComputers, []string{"Computers", "Add Computer", "This Computer", "Computer name"}},
+		{pageInputs, []string{"Inputs", "Showing Mac", "DELL G3223Q input for Mac", "Use the current input of DELL G3223Q for PC", "2 monitors online"}},
+		{pageShortcuts, []string{"Shortcuts", "Switch All", "Record Shortcut", "Shortcut for Switch to Mac"}},
+		{pageHome, []string{"Apple Home", "Add to Apple Home", "Show in Home as", "Switches", "TV", "Waiting to pair", "Add to Home"}},
+		{pageAbout, []string{"About", "X @zerah_eth", "GitHub", "Open source under the MIT License."}},
+	} {
+		expect(settingsTester(set, c.page, false), c.want...)
 	}
 }
 
@@ -230,72 +169,6 @@ func TestPrimaryTarget(t *testing.T) {
 	}
 }
 
-func TestSettingsAndRecorder(t *testing.T) {
-	p := sample()
-	var set []string
-	p.SetHotkey = func(i int, acc string) { set = append(set, acc) }
-	tt := ui.NewTester(p.view, width, height)
-	tt.Frame()
-	if err := tt.Click("设置"); err != nil {
-		t.Fatal(err)
-	}
-	if p.Page != 1 {
-		t.Fatal("gear should open settings")
-	}
-	tt.SetSize(width, 900) // 设置页要滚动，这里直接拉高
-	tt.Frame()
-	if err := tt.Click("点击录制"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.HasText("按下快捷键…") {
-		t.Fatalf("not recording: %q", tt.Texts())
-	}
-	tt.Key(ui.Ctrl|ui.Alt|ui.Super, ui.KeyM)
-	tt.Frame()
-	if p.Hotkeys[0] != "Ctrl+Alt+Cmd+M" {
-		t.Fatalf("hotkey %q (set %q)", p.Hotkeys[0], set)
-	}
-	// 同一组键给另一台：从 Mac 上拿掉。
-	if err := tt.Click("全部切到 PC 的快捷键"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Key(ui.Ctrl|ui.Alt|ui.Super, ui.KeyM)
-	tt.Frame()
-	if p.Hotkeys[0] != "" || p.Hotkeys[1] != "Ctrl+Alt+Cmd+M" {
-		t.Fatalf("hotkeys %q", p.Hotkeys)
-	}
-	if err := tt.Click("返回"); err != nil {
-		t.Fatal(err)
-	}
-	if p.Page != 0 {
-		t.Fatal("back should return")
-	}
-}
-
-func TestRename(t *testing.T) {
-	p := sample()
-	var renamed string
-	p.RenameComputer = func(i int, name string) { renamed = name }
-	p.Page = 1
-	tt := ui.NewTester(p.view, width, height)
-	tt.Frame()
-	r, ok := tt.Find("电脑名")
-	if !ok {
-		t.Fatal("no name input")
-	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2+39) // 第二行：PC
-	tt.Frame()
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Type("Windows")
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if renamed != "Windows" || p.Computers[1] != "Windows" {
-		t.Fatalf("renamed %q, computers %q", renamed, p.Computers)
-	}
-}
-
 func TestAccelerator(t *testing.T) {
 	cases := []struct {
 		ev   ui.InputEvent
@@ -317,4 +190,47 @@ func TestAccelerator(t *testing.T) {
 	if got := hotkeyLabel("Ctrl+Alt+Cmd+P"); got != "⌃⌥⌘P" && got != "Ctrl+Alt+Win+P" {
 		t.Errorf("label %q", got)
 	}
+}
+
+// brandRows 是各家显示器：有标志的、只有品牌名的、带鱼屏和 32:9、竖屏，看品牌和图形是否画得对。
+func brandRows() []monitorRow {
+	row := func(vendor, name string, aspect float32, portrait bool, current int) monitorRow {
+		return monitorRow{ID: name, Name: name, Vendor: vendor, Aspect: aspect, Portrait: portrait, Online: true, Enabled: true,
+			Current: current, Ports: []string{"DP", "HDMI 1"}, Options: []string{"DP", "HDMI 1", "HDMI 2"}}
+	}
+	return []monitorRow{
+		row("GSM", "LG ULTRAGEAR", 2.39, false, 0),
+		row("SAM", "Odyssey G95NC", 3.56, false, 1),
+		row("DEL", "AW3423DWF", 2.39, false, 0),
+		row("AUS", "ROG PG27UCDM", 1.78, false, 0),
+		row("XMI", "Mi Monitor", 2.33, false, 1),
+		row("HWV", "MateView", 1.5, false, 0),
+		row("HWP", "HP Z27k G3", 1.78, false, 0),
+		row("LEN", "LEN P27h-30", 1.78, true, 1),
+		row("ACR", "Acer XV275K P3", 1.78, false, 0),
+		row("BNQ", "BenQ EW3280U", 1.78, false, 0),
+		row("AOC", "U27G3X", 1.78, false, 1),
+		row("MSI", "MAG 274UPF", 1.78, false, 0),
+		row("PHL", "PHL 27E1N5900", 1.78, false, 0),
+		row("", "DELL U2723QX", 1.78, true, 1),
+	}
+}
+
+func TestBrandShots(t *testing.T) {
+	rows := brandRows()
+	for i := 0; i < len(rows); i += 4 {
+		p := sample()
+		p.Rows = rows[i:min(i+4, len(rows))]
+		extra(t, fmt.Sprintf("brands-%d-light", i/4+1), p, false, panelHeight(len(p.Rows)), nil)
+	}
+	p := sample()
+	p.Rows = rows[:4]
+	extra(t, "brands-1-dark", p, true, panelHeight(4), nil)
+	p = sample()
+	p.Rows = rows
+	tt := settingsTester(p, pageInputs, false)
+	tt.SetSize(settingsW, 2600)
+	tt.SetScale(2)
+	tt.Frame()
+	shot(t, tt, "inputs-brands-light")
 }

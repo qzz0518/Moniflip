@@ -17,7 +17,7 @@ When several computers share the same monitors, Moniflip shows — in the macOS 
 - **Install on one side, switch both ways**: many monitors accept commands from a computer they are not showing, so one copy can switch away and back. If yours don't, install Moniflip on both computers.
 - **Verified switching**: Moniflip reads the input back after switching and tells you when a monitor bounced back to its previous input.
 - **Apple Home**: scan a code to add it to the Home app as one switch per computer (or as a TV) — switch with Siri, scenes, automations and accessory buttons.
-- **Fits your wiring**: name, add and remove computers; set which input each computer uses on every monitor, from the inputs the monitor reports. Identical monitors are told apart by serial number on macOS and by connection port on Windows (redo the wiring after moving a monitor to another port).
+- **Fits your wiring**: name, add and remove computers; set which input each computer uses on every monitor, from the inputs the monitor reports; for one that isn't listed, switch the monitor to it and let Moniflip read it. Recognizes major brands such as Dell, LG, Samsung, ASUS, Lenovo, HP, Xiaomi and Huawei, and draws ultrawide and portrait monitors as they are. Identical monitors are told apart by serial number on macOS and by connection port on Windows (redo the wiring after moving a monitor to another port).
 - **Command line and links**: `moniflip switch PC`, `moniflip://switch?to=PC` — for Stream Deck, Shortcuts and scripts.
 - English and Chinese, signed auto-updates. No account, no data collection.
 
@@ -40,7 +40,7 @@ Download the latest version from [Releases](https://github.com/qzz0518/Moniflip/
 
 1. Click Moniflip in the menu bar (or notification area) to open the panel. The first time it reads your monitors, which takes a few seconds.
 2. Click the gear in the panel (or right-click the icon → **Settings…**) to open the Settings window. Under **Computers**, name your computers and check that the one marked **This Computer** is the computer you are on: the main button uses it to decide whether to send the monitors away or bring them back. If it is wrong, hover over the right row and click **Set as This Computer**.
-3. Under **Inputs**, choose the input each computer uses on every monitor (look at the labels next to the ports on the back of the monitor).
+3. Under **Inputs**, choose the input each computer uses on every monitor (look at the labels next to the ports on the back of the monitor). If the right one isn't listed, switch the monitor to that computer with its buttons, then click the Read button on that row: Moniflip remembers the monitor's current input.
 4. Click the icon again to open the panel. Click a computer name on a card to flip that monitor, or use the main button to flip them all.
 5. For a shortcut, click a field under **Shortcuts** and press the key combination. It must include ⌃, ⌥ or ⌘ (Windows: Ctrl, Alt or Win), or be F1–F12; Esc cancels, ⌫ (Backspace) clears. Global shortcuts pause while the Settings window is open.
 

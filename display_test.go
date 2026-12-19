@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo"
 )
 
 func TestParseInputs(t *testing.T) {
@@ -72,5 +74,85 @@ func TestMaskID(t *testing.T) {
 	}
 	if got := joinCodes([]code{0x0F, 0x11, 0x31}); got != "DP, HDMI 1, 0x31" {
 		t.Errorf("joinCodes = %q", got)
+	}
+}
+
+func TestPnpFromPath(t *testing.T) {
+	for _, c := range []struct {
+		path    string
+		vendor  string
+		product uint16
+	}{
+		{`\\?\DISPLAY#DEL4106#5&2f4a3c1&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}`, "DEL", 0x4106},
+		{`\\?\display#gsm5b7f#4&1b2c&0&uid256#{e6f07b5f}`, "GSM", 0x5B7F},
+		{`\\?\DISPLAY#Default_Monitor#4&1b2c`, "", 0},
+		{"", "", 0},
+	} {
+		v, p := pnpFromPath(c.path)
+		if v != c.vendor || p != c.product {
+			t.Errorf("pnpFromPath(%q) = %q, 0x%04X", c.path, v, p)
+		}
+	}
+	if m := (display{Vendor: "DEL", Product: 0x428B}).model(); m != "DEL 0x428B" {
+		t.Errorf("model %q", m)
+	}
+}
+
+// 品牌：先认厂商代码，再认型号名的第一个词。
+func TestBrand(t *testing.T) {
+	for _, c := range []struct {
+		vendor, name string
+		brand        *brand
+	}{
+		{"DEL", "DELL G3223Q", brandDell},
+		{"DEL", "AW3423DWF", brandAlienware},
+		{"GSM", "LG ULTRAGEAR", brandLG},
+		{"SAM", "Odyssey G95NC", brandSamsung},
+		{"ACI", "ROG PG278Q", brandAsus}, // 华硕的另一个厂商代码
+		{"LEN", "LEN P27h-30", brandLenovo},
+		{"PHL", "PHL 27E1N5900", brandPhilips},
+		{"", "BenQ EW3280U", brandBenQ},
+		{"", "DELL U2723QX", brandDell},
+		{"", "len P27", brandLenovo},
+		{"ZZZ", "Some Monitor", nil},
+		{"", "", nil},
+	} {
+		if b := brandOf(c.vendor, c.name); b != c.brand {
+			t.Errorf("brandOf(%q, %q) = %v", c.vendor, c.name, b)
+		}
+	}
+}
+
+// 屏幕的方向和宽高比：Windows 按设备名对上；macOS 按名字，重名的系统会加 " (1)"，几台一致才算数。
+func TestShapeOf(t *testing.T) {
+	screen := func(label string, w, h int) mygo.Display {
+		return mygo.Display{Label: label, Bounds: mygo.Rectangle{Width: w, Height: h}}
+	}
+	screens := []mygo.Display{
+		screen("Built-in Retina Display", 1512, 982),
+		screen("DELL U2723QX", 1080, 1920),
+		screen("LG ULTRAGEAR (1)", 3440, 1440),
+		screen("LG ULTRAGEAR (2)", 3440, 1440),
+		screen("DELL P2422H (1)", 1920, 1080),
+		screen("DELL P2422H (2)", 1080, 1920),
+		screen(`\\.\DISPLAY2`, 5120, 1440),
+	}
+	for _, c := range []struct {
+		key      string
+		portrait bool
+		aspect   float32
+		ok       bool
+	}{
+		{"DELL U2723QX", true, 1.78, true},
+		{"LG ULTRAGEAR", false, 2.39, true},
+		{"DELL P2422H", false, 0, false}, // 两台方向不一样：认不准
+		{`\\.\DISPLAY2`, false, 3.56, true},
+		{"Missing", false, 0, false},
+		{"", false, 0, false},
+	} {
+		p, a, ok := shapeOf(c.key, screens)
+		if p != c.portrait || a != c.aspect || ok != c.ok {
+			t.Errorf("shapeOf(%q) = %v, %v, %v", c.key, p, a, ok)
+		}
 	}
 }

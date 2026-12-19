@@ -12,9 +12,32 @@ import (
 type display struct {
 	ID      string // macOS：名称#序列号（没有序列号时只用名称，同型号按检测顺序加 #2）；Windows：名称#连接路径哈希
 	Name    string // 如 "DELL G3223Q"
+	Vendor  string // EDID 厂商代码（PNP ID），如 "DEL"；读不到为空
+	Product uint16 // EDID 产品代码，同一厂商下区分型号
+	Screen  string // 它在 mygo.Screen 里的 Label：macOS 是名称，Windows 是 \\.\DISPLAY1 这样的设备名
 	Inputs  []code // capabilities 里 VCP 0x60 的可选值；读不到为空
 	Caps    string // 本次读到的 capabilities 原文（用了缓存则为空），诊断用
 	Current code   // 当前输入（VCP 0x60 低字节）；读不到为 0
+}
+
+// pnpPath 取 Windows 显示器设备路径（\\?\DISPLAY#DEL4106#5&…）里的厂商代码和产品代码。
+var pnpPath = regexp.MustCompile(`(?i)DISPLAY#([A-Z@]{3})([0-9A-F]{4})#`)
+
+func pnpFromPath(path string) (vendor string, product uint16) {
+	m := pnpPath.FindStringSubmatch(path)
+	if m == nil {
+		return "", 0
+	}
+	v, _ := strconv.ParseUint(m[2], 16, 16)
+	return strings.ToUpper(m[1]), uint16(v)
+}
+
+// model 是诊断信息里的型号代码，如 "DEL 0x428B"；读不到厂商代码时为空。
+func (d display) model() string {
+	if d.Vendor == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s 0x%04X", d.Vendor, d.Product)
 }
 
 // code 是 VCP 0x60 的输入源编码，JSON 里写成 "0x0F" 方便手改。

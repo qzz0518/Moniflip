@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -92,11 +93,11 @@ type app struct {
 	tray          *mygo.Tray
 	hotkeys       []string      // 已注册的快捷键
 	settingsWin   *mygo.Window  // 独立的设置窗口，第一次打开时创建
-	settingsEcho  bool          // 见 fitSettings
 	hk            *homekit      // Apple 家庭配件；未开启为 nil
 	hkDone        chan struct{} // 最近启动的配件服务停下后关闭
 	hotkeysPaused bool          // 设置页打开时暂停全局快捷键
 	pending       func()        // 检测进行中收到的链接，检测完再执行
+	reading       string        // 正在读此刻输入的显示器（ID），见 readInput
 	redetect      bool          // 检测进行中又有人要求检测
 	switchGen     int           // 每次切换加一，过期的跳回提示作废
 	detecting     bool
@@ -111,6 +112,7 @@ func (a *app) ready() {
 	a.p.Refresh = func() { a.detect(false) }
 	a.p.Remove = a.remove
 	a.p.Changed = a.applyRows
+	a.p.ReadInput = a.readInput
 	a.p.SetLogin = a.setLogin
 	a.p.SetLanguage = a.setLanguage
 	a.p.SetHotkey = a.setHotkey
@@ -290,12 +292,13 @@ func (a *app) openSettings() {
 	if a.settingsWin == nil {
 		opts := mygo.WindowOptions{
 			Title:         tr("Moniflip 设置", "Moniflip Settings"),
-			Width:         600,
-			Height:        780, // 高度由 fitSettings 按内容定
-			DisableResize: true,
-			StateKey:      "settings-v7",
+			Width:         760,
+			Height:        560,
+			MinWidth:      680,
+			MinHeight:     440,
+			StateKey:      "settings-v8",
 			TitleBarStyle: mygo.TitleBarHidden,
-			// 红绿灯放在 52 高的顶栏里垂直居中，和“设置”标题对齐
+			// 红绿灯放在 52 高的顶栏里垂直居中，和页名对齐
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 19},
 			Content:              ui.View(a.settingsView),
 		}
@@ -329,28 +332,7 @@ func (a *app) settingsView(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.KeyW) {
 		a.settingsWin.Hide()
 	}
-	a.fitSettings(c, a.p.settingsWindow(c))
-}
-
-// fitSettings 让设置窗口的高度始终刚好放下全部内容：内容变长变短（开关 Apple 家庭、增删电脑）
-// 窗口都跟着变，底边出了屏幕就整体上移，屏幕放不下时才滚动。fit 是按上一帧排版量出的，
-// 所以每帧重画后补画一帧，让内容的变化在下一帧落到窗口上。
-func (a *app) fitSettings(c *ui.Context, fit float32) {
-	if a.settingsEcho = !a.settingsEcho; a.settingsEcho {
-		c.AnimationFrame()
-	}
-	_, h := c.Size()
-	if fit <= 0 || math.Abs(float64(fit-h)) < 1 {
-		return
-	}
-	b := a.settingsWin.Bounds()
-	wa := mygo.Screen.DisplayMatching(b).WorkArea
-	nb := b
-	nb.Height = min(b.Height+int(math.Ceil(float64(fit-h))), wa.Height)
-	nb.Y = max(wa.Y, min(b.Y, wa.Y+wa.Height-nb.Height))
-	if nb != b {
-		a.settingsWin.SetBounds(nb)
-	}
+	a.p.settingsWindow(c)
 }
 
 // invalidate 让面板和设置窗口都按最新状态重画。
@@ -395,7 +377,6 @@ func (a *app) show() {
 	if !a.p.Switching {
 		a.p.Notice, a.p.NoticeError = "", false
 	}
-	a.p.Page = 0
 	a.win.Show()
 	a.win.Focus()
 	a.detect(true)
@@ -427,11 +408,18 @@ func (a *app) detect(silent bool) {
 		a.win.Update(func() {
 			a.detecting, a.p.Loading = false, false
 			a.online = map[string]display{}
+			screens := mygo.Screen.Displays()
 			for _, d := range ds {
 				a.online[d.ID] = d
 				m := a.cfg.adopt(d)
 				if len(d.Inputs) > 0 {
 					m.Inputs = d.Inputs
+				}
+				if d.Vendor != "" {
+					m.Vendor, m.Product = d.Vendor, d.Product
+				}
+				if portrait, aspect, ok := shapeOf(d.Screen, screens); ok {
+					m.Portrait, m.Aspect = portrait, aspect
 				}
 			}
 			a.cfg.save()
@@ -444,6 +432,69 @@ func (a *app) detect(silent bool) {
 				a.redetect = false
 				a.detect(true)
 			}
+		})
+	}()
+}
+
+// 重名的显示器，macOS 在屏幕名后面加 " (1)"、" (2)"。
+var screenSuffix = regexp.MustCompile(` \(\d+\)$`)
+
+// shapeOf 在屏幕列表里找 key（display.Screen）那台显示器，返回它是否竖着放、面板的宽高比（长边比短边，如 1.78）。
+// 找不到，或者重名的几台方向、比例不一致时认不准，ok 为 false，沿用设置里的。
+func shapeOf(key string, screens []mygo.Display) (portrait bool, aspect float32, ok bool) {
+	if key == "" {
+		return
+	}
+	for _, s := range screens {
+		if s.Label != key && screenSuffix.ReplaceAllString(s.Label, "") != key {
+			continue
+		}
+		w, h := float64(s.Bounds.Width), float64(s.Bounds.Height)
+		if w <= 0 || h <= 0 {
+			continue
+		}
+		p, r := h > w, float32(math.Round(max(w, h)/min(w, h)*100)/100)
+		if ok && (p != portrait || r != aspect) {
+			return false, 0, false
+		}
+		portrait, aspect, ok = p, r, true
+	}
+	return
+}
+
+// readInput 读第 row 台显示器此刻的输入，记作第 to 台电脑接的口。接口选项里没有对的口时，
+// 在显示器上按键切到那台电脑，再读一次：认不出名字的编码也能这样教会 Moniflip。
+func (a *app) readInput(row, to int) {
+	if row < 0 || row >= len(a.order) || to < 0 || to >= len(a.cfg.Computers) || a.reading != "" {
+		return
+	}
+	id, name := a.order[row], a.cfg.Computers[to]
+	a.reading = id
+	a.refreshPanel()
+	go func() {
+		ddc.Lock()
+		got := readInputs([]string{id})[id]
+		ddc.Unlock()
+		a.win.Update(func() {
+			a.reading = ""
+			m := a.cfg.Monitors[id]
+			switch {
+			case m == nil:
+			case got == 0:
+				a.notify(fmt.Sprintf(tr("读不到 %s 此刻的输入：有的显示器在显示别的电脑时不回应", "Couldn’t read the current input of %s. Some monitors don’t answer while showing another computer."), m.Name), true)
+			default:
+				if taken := a.cfg.learnPort(id, name, got); taken != "" {
+					a.notify(fmt.Sprintf(tr("%[1]s 此刻显示的是 %[2]s 的口（%[3]s）：先在显示器上按键切到 %[4]s，再读取", "%[1]s is showing %[2]s’s input (%[3]s). Switch the monitor to %[4]s with its buttons first, then read again."),
+						m.Name, taken, got, name), true)
+					break
+				}
+				if d, ok := a.online[id]; ok {
+					d.Current = got
+					a.online[id] = d
+				}
+				a.cfg.save()
+			}
+			a.refreshPanel()
 		})
 	}()
 }
@@ -475,7 +526,8 @@ func (a *app) refreshPanel() {
 	for i, id := range a.order {
 		m := cfg.Monitors[id]
 		d, ok := a.online[id]
-		r := monitorRow{ID: id, Name: m.Name, Portrait: m.Portrait, Online: ok, Enabled: m.Enabled, Current: cfg.computerOf(m, d.Current)}
+		r := monitorRow{ID: id, Name: m.Name, Portrait: m.Portrait, Aspect: m.Aspect, Vendor: m.Vendor, Online: ok, Enabled: m.Enabled,
+			Current: cfg.computerOf(m, d.Current), Reading: id == a.reading}
 		inputs := m.Inputs
 		if len(inputs) == 0 {
 			inputs = commonInputs
@@ -851,7 +903,11 @@ func diagnostics(wiring map[string]string) string {
 		if caps == "" {
 			caps = "(unreadable)"
 		}
-		fmt.Fprintf(&b, "\n%s\n  current input: %s (0x%02X)\n  inputs: %s\n  capabilities: %s\n", maskID(d.ID), cur, byte(d.Current), inputs, caps)
+		fmt.Fprintf(&b, "\n%s\n", maskID(d.ID))
+		if m := d.model(); m != "" {
+			fmt.Fprintf(&b, "  model: %s\n", m)
+		}
+		fmt.Fprintf(&b, "  current input: %s (0x%02X)\n  inputs: %s\n  capabilities: %s\n", cur, byte(d.Current), inputs, caps)
 		if w, ok := wiring[d.ID]; ok {
 			fmt.Fprintf(&b, "  wiring: %s\n", w)
 		}

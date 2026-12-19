@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.5
+
+### 中文
+
+- 设置窗口重新设计：左边侧边栏分页（通用、电脑、接线、快捷键、Apple 家庭、关于），可以前进后退（⌘[ / ⌘]），窗口可以随意调整大小。
+- 认得出显示器的品牌：接线页里，每台显示器的图上亮着 Dell、LG、三星、华硕、联想、惠普、小米、华为等品牌的标志；按屏幕比例画出带鱼屏，竖着放的显示器自动识别。
+- 接线页每一行新增读取按钮：列表里没有对的口时，在显示器上按键切到那台电脑，再点读取，Moniflip 会记下显示器此刻的输入。
+- 面板上的“设置接口”直接打开接线页。
+- 诊断信息里加上显示器的厂商代码和型号代码。
+
+### English
+
+- Redesigned Settings: a sidebar of pages (General, Computers, Inputs, Shortcuts, Apple Home, About), back and forward (⌘[ / ⌘]), and a resizable window.
+- Recognizes monitor brands: on the Inputs page, each monitor's picture shows its brand's logo, such as Dell, LG, Samsung, ASUS, Lenovo, HP, Xiaomi or Huawei; ultrawide monitors are drawn to scale, and rotated monitors are detected as portrait.
+- A Read button on each row of Inputs: if the right input isn't listed, switch the monitor to that computer with its buttons, then click Read, and Moniflip remembers the monitor's current input.
+- Set Inputs in the panel opens the Inputs page directly.
+- Diagnostics include each monitor's vendor and product codes.
+
 ## 0.1.4
 
 ### 中文
