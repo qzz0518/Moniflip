@@ -26,5 +26,10 @@ func lightTaskbar() bool { return false }
 // attachConsole 只在 Windows 上需要（GUI 程序默认没有控制台）。
 func attachConsole() {}
 
-// uiLocale 是系统的首选语言，如 "zh-Hans-CN"。
-func uiLocale() string { return mygo.App.Locale() }
+// uiLocale 返回系统首选语言，如 "zh-Hans-CN"，MyGo 0.5 起 App.Locale() 返回应用实际使用的语言
+func uiLocale() string {
+	if langs := mygo.App.PreferredLanguages(); len(langs) > 0 {
+		return langs[0]
+	}
+	return ""
+}
