@@ -59,11 +59,11 @@ func main() {
 	}
 	a := &app{cfg: loadConfig(), online: map[string]display{}}
 	initLang(a.cfg)
-	// 更新窗口的语言在启动时定下，改了界面语言要下次启动才跟上。跟随系统的中文界面交给插件按系统挑简繁体；
-	// Windows 上 Locale 是区域格式，与显示语言不符时直接用界面语言。
+	// 更新窗口的语言在启动时定下，改了界面语言要下次启动才跟上
+	// 跟随系统的中文界面直接传入系统显示语言，让插件按语言标签挑简繁体
 	ul := lang
-	if a.cfg.Language == "" && lang == "zh" && strings.HasPrefix(mygo.App.Locale(), "zh") {
-		ul = ""
+	if a.cfg.Language == "" && lang == "zh" {
+		ul = uiLocale()
 	}
 	mygo.Use(native.New(updater.Options{Language: ul}))
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)

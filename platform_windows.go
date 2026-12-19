@@ -51,8 +51,7 @@ func attachConsole() {
 	}
 }
 
-// uiLocale 是 Windows 的显示语言，只分 "zh" 和 "en"：mygo.App.Locale() 在 Windows 上给的是区域格式，
-// 英文系统把区域设成中国时也会是 "zh-CN"。
+// uiLocale 读取 Windows 的显示语言，只分 "zh" 和 "en"，与区域格式无关
 func uiLocale() string {
 	if r, _, _ := procGetUILanguage.Call(); uint16(r)&0x3FF == 0x04 { // PRIMARYLANGID == LANG_CHINESE
 		return "zh"
